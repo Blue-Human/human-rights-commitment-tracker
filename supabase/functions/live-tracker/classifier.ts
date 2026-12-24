@@ -57,6 +57,7 @@ export async function classify(
   config: ClassifierConfig,
   recommendation: { public_id: string; title: string; original_text: string },
   candidates: Candidate[],
+  signal?: AbortSignal,
 ): Promise<Triage> {
   if (!candidates.length) return { verdicts: null };
   const list = candidates
@@ -66,7 +67,7 @@ export async function classify(
     const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${config.model}:generateContent`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-goog-api-key": config.apiKey },
-      signal: AbortSignal.timeout(45000),
+      signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(25000)]) : AbortSignal.timeout(25000),
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: SYSTEM }] },
         contents: [{
