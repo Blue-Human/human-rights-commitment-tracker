@@ -154,8 +154,8 @@ export function isoDate(raw: unknown): string | null {
   return Number.isNaN(d.getTime()) ? null : d.toISOString();
 }
 
-async function get(url: URL | string, accept: string): Promise<Response> {
-  return fetch(url, { headers: { Accept: accept, "User-Agent": USER_AGENT }, signal: AbortSignal.timeout(20000) });
+async function get(url: URL | string, accept: string, signal?: AbortSignal): Promise<Response> {
+  return fetch(url, { headers: { Accept: accept, "User-Agent": USER_AGENT }, signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(12000)]) : AbortSignal.timeout(12000) });
 }
 
 // Profiles hold plain keyword lists. GDELT treats those as "all of these words" and rejects
@@ -174,6 +174,7 @@ export async function gdelt(
   kind: "need_context" | "implementation_candidate",
   relation: "supports_need" | "supports_progress",
   days: number,
+  signal?: AbortSignal,
 ): Promise<ConnectorResult> {
   const q = gdeltQuery(query);
   if (!q) return { candidates: [], outcome: "ok" };
@@ -186,7 +187,7 @@ export async function gdelt(
   endpoint.searchParams.set("timespan", `${Math.min(30, Math.max(1, days))}d`);
   let r: Response;
   try {
-    r = await get(endpoint, "application/json");
+    r = await get(endpoint, "application/json", signal);
   } catch (e) {
     return { candidates: [], outcome: "error", detail: String(e).slice(0, 200) };
   }
@@ -254,12 +255,13 @@ export async function googleNews(
   kind: "need_context" | "implementation_candidate",
   relation: "supports_need" | "supports_progress",
   days: number,
+  signal?: AbortSignal,
 ): Promise<ConnectorResult> {
   const url = googleNewsUrl(query, days);
   if (!url) return { candidates: [], outcome: "ok" };
   let xml: string;
   try {
-    const r = await get(url, "application/rss+xml");
+    const r = await get(url, "application/rss+xml", signal);
     if (r.status === 429) return { candidates: [], outcome: "rate_limited" };
     if (!r.ok) return { candidates: [], outcome: "error", detail: `HTTP ${r.status}` };
     xml = await r.text();
@@ -325,9 +327,9 @@ export function parseFeed(xml: string): FeedItem[] {
   return items;
 }
 
-export async function fetchFeed(feed: Feed): Promise<{ items: FeedItem[]; outcome: ConnectorResult["outcome"]; detail?: string }> {
+export async function fetchFeed(feed: Feed, signal?: AbortSignal): Promise<{ items: FeedItem[]; outcome: ConnectorResult["outcome"]; detail?: string }> {
   try {
-    const r = await get(feed.url, "application/rss+xml, application/atom+xml, application/xml, text/xml, */*;q=0.1");
+    const r = await get(feed.url, "application/rss+xml, application/atom+xml, application/xml, text/xml, */*;q=0.1", signal);
     if (r.status === 429) return { items: [], outcome: "rate_limited" };
     if (!r.ok) return { items: [], outcome: "error", detail: `HTTP ${r.status}` };
     return { items: parseFeed(await r.text()), outcome: "ok" };
@@ -399,7 +401,7 @@ export function boeSearchQuery(text: string): string | null {
   });
 }
 
-export async function boeSearch(query: string): Promise<ConnectorResult> {
+export async function boeSearch(query: string, signal?: AbortSignal): Promise<ConnectorResult> {
   const q = boeSearchQuery(query);
   if (!q) return { candidates: [], outcome: "ok" };
   const u = new URL("https://www.boe.es/datosabiertos/api/legislacion-consolidada");
@@ -407,7 +409,7 @@ export async function boeSearch(query: string): Promise<ConnectorResult> {
   u.searchParams.set("limit", "25");
   let body: { data?: BoeNorm[] };
   try {
-    const r = await get(u, "application/json");
+    const r = await get(u, "application/json", signal);
     if (!r.ok) return { candidates: [], outcome: "error", detail: `HTTP ${r.status}` };
     body = await r.json();
   } catch (e) {
@@ -441,10 +443,10 @@ export type BoeEntry = { id: string; title: string; url: string; date: string };
 
 // Every disposition published in the official gazette on a given day (YYYYMMDD).
 // Days without a gazette (Sundays) return 404, which is not an error.
-export async function boeDailySummary(day: string): Promise<{ entries: BoeEntry[]; outcome: ConnectorResult["outcome"]; detail?: string }> {
+export async function boeDailySummary(day: string, signal?: AbortSignal): Promise<{ entries: BoeEntry[]; outcome: ConnectorResult["outcome"]; detail?: string }> {
   let body: unknown;
   try {
-    const r = await get(`https://www.boe.es/datosabiertos/api/boe/sumario/${day}`, "application/json");
+    const r = await get(`https://www.boe.es/datosabiertos/api/boe/sumario/${day}`, "application/json", signal);
     if (r.status === 404) return { entries: [], outcome: "ok" };
     if (!r.ok) return { entries: [], outcome: "error", detail: `HTTP ${r.status}` };
     body = await r.json();
