@@ -1,9 +1,8 @@
-name: HRCT Live Tracker
+name: HRCT Live Tracker (paused)
 
-# Daily refresh; each HTTP call checkpoints a bounded batch. No Vercel dependency.
+# Automatic monitoring is paused pending relevance validation.
+# Manual dispatch only reaches the paused Edge Function; restore the schedule only after approval.
 on:
-  schedule:
-    - cron: "0 5 * * *"
   workflow_dispatch:
 
 permissions:

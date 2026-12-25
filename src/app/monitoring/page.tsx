@@ -6,7 +6,7 @@ import { MonitoringExplorer, type ExplorerItem } from "@/components/MonitoringEx
 import { RecordDisclosure } from "@/components/RecordDisclosure";
 import { SiteFooter } from "@/components/SiteFooter";
 import { SiteHeader } from "@/components/SiteHeader";
-import { getAllHumanSecurityDimensions, getCommitments, getMonitoringStatus, getRecentMonitoringItems, groupByUrl } from "@/lib/hrct";
+import { getAllHumanSecurityDimensions, getCommitments, getRecentMonitoringItems, groupByUrl } from "@/lib/hrct";
 
 export const metadata: Metadata = {
   title: "Actualidad | Human Rights Commitment Institute",
@@ -25,7 +25,7 @@ function Heading({ id, overline, title }: { id: string; overline: string; title:
 }
 
 export default async function MonitoringPage() {
-  const [commitments, items, status, dimensionLinks] = await Promise.all([getCommitments(), getRecentMonitoringItems(), getMonitoringStatus(), getAllHumanSecurityDimensions().catch(() => [])]);
+  const [commitments, items, dimensionLinks] = await Promise.all([getCommitments(), getRecentMonitoringItems(), getAllHumanSecurityDimensions().catch(() => [])]);
   const numbers = Object.fromEntries(commitments.map((c) => [c.public_id, c.recommendation_number || c.public_id]));
   const dimensionsById: Record<string, string[]> = {};
   for (const d of dimensionLinks) (dimensionsById[d.public_id] ??= []).push(d.code);
@@ -49,7 +49,7 @@ export default async function MonitoringPage() {
           <Typography variant="overline" color="primary.main" sx={{ borderLeft: "3px solid", borderColor: "secondary.main", pl: 1.5 }}>España · EPU, cuarto ciclo</Typography>
           <Typography variant="h1" color="primary.main" sx={{ fontSize: { xs: "2.2rem", md: "3rem" }, mt: 1 }}>Actualidad</Typography>
           <Typography color="text.secondary" sx={{ mt: 2, maxWidth: 660, lineHeight: 1.7 }}>
-            Noticias, publicaciones oficiales y cambios normativos relacionados con las recomendaciones de derechos humanos que recibió España.
+            Noticias, publicaciones oficiales y cambios normativos relacionados con las recomendaciones de derechos humanos que recibió España. El seguimiento automático está temporalmente en pausa; solo se muestran novedades revisadas por Blue Human.
           </Typography>
         </Container>
 
@@ -76,7 +76,7 @@ export default async function MonitoringPage() {
           <Box sx={{ borderBottom: "1px solid", borderColor: "divider", "& a": { color: "inherit" } }}>
             <RecordDisclosure title="Cómo se elabora esta página">
               <Typography variant="body2" sx={{ maxWidth: 860, lineHeight: 1.75 }}>
-                HRCT consulta fuentes públicas en busca de material relacionado con cada recomendación: medios de comunicación nacionales, canales de instituciones y de la sociedad civil, búsquedas de noticias y el Boletín Oficial del Estado{status?.feeds_monitored ? ` (${status.feeds_monitored} canales, además de Google News y el BOE)` : ""}. El seguimiento mantiene las fichas al día, pero nunca modifica por sí solo una valoración de Blue Human. Cada novedad se marca como revisada o pendiente de confirmación final.
+                El seguimiento automático de fuentes públicas de HRCT está temporalmente en pausa mientras se revisan sus criterios de pertinencia. Esta página conserva únicamente novedades revisadas por Blue Human, que pueden aportar contexto, señalar posibles avances o advertir de hechos en sentido contrario. Ninguna modifica por sí sola una valoración.
               </Typography>
               <Typography variant="body2" sx={{ maxWidth: 860, lineHeight: 1.75, mt: 1.4 }}>
                 HRCT enlaza cada publicación en su fuente original y, como mucho, cita de ella un fragmento breve. Los criterios están en la <Link href="/methodology#seguimiento">metodología</Link>.
