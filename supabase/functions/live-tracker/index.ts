@@ -23,6 +23,8 @@ const REST = `${SUPABASE_URL}/rest/v1`;
 const REFRESH_MS = 12 * 60 * 60 * 1000;
 // Hidden, unreviewed candidates older than this are deleted so the queue does not pile up.
 const RETENTION_DAYS = 45;
+// Operational pause: automatic ingestion stays off until relevance validation is approved.
+const TRACKER_PAUSED = true;
 const PROFILE_BATCH = 6;
 const SWEEP_BATCH = 6;
 const SOURCE_BATCH = 10;
@@ -84,6 +86,8 @@ function toRow(commitmentId: string, c: Candidate, verdict: Verdict | undefined,
 Deno.serve(async (req) => {
   if (req.method !== "POST" && req.method !== "GET") return new Response("Method not allowed", { status: 405 });
   if (TRACKER_SECRET && req.headers.get("x-hrct-tracker-secret") !== TRACKER_SECRET) return new Response("Unauthorized", { status: 401 });
+
+  if (TRACKER_PAUSED) return Response.json({ ok: true, paused: true, remaining: 0 });
 
   const force = !!ADMIN_SECRET && req.headers.get("x-hrct-admin-secret") === ADMIN_SECRET && new URL(req.url).searchParams.get("force") === "1";
 
