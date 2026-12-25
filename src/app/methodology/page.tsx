@@ -100,10 +100,10 @@ export default function MethodologyPage() {
 
             <Section id="seguimiento" overline="Seguimiento de la actualidad" title="El seguimiento se mantiene separado de la evidencia">
               <Typography>
-                HRCT consulta periódicamente fuentes públicas para cada recomendación, entre ellas medios de comunicación nacionales, publicaciones de instituciones y de la sociedad civil y el Boletín Oficial del Estado. Lo que encuentra se publica en canales claramente separados: por un lado, el contexto que muestra que el problema de fondo continúa; por otro, los posibles avances en el cumplimiento o las novedades en sentido contrario que están pendientes de revisión.
+                El seguimiento automático de fuentes públicas de HRCT está temporalmente en pausa mientras se revisan sus criterios de pertinencia. Durante la pausa solo se publican novedades revisadas por Blue Human, en canales separados: contexto sobre la persistencia del problema, posibles avances en el cumplimiento o novedades en sentido contrario.
               </Typography>
               <Typography>
-                Una noticia puede mostrar que ha ocurrido un incidente o que se ha anunciado una medida, pero no prueba por sí sola que la medida se aplique de forma efectiva, que alcance a todo el territorio ni que tenga impacto. Por eso las novedades de seguimiento nunca modifican una valoración. Solo pasan a ser evidencia después de revisarse, y cada una se marca como revisada por Blue Human o pendiente de confirmación final.
+                Una noticia puede mostrar que ha ocurrido un incidente o que se ha anunciado una medida, pero no prueba por sí sola que la medida se aplique de forma efectiva, que alcance a todo el territorio ni que tenga impacto. Por eso las novedades de seguimiento nunca modifican una valoración. Solo pasan a ser evidencia después de una revisión que determine su pertinencia y alcance. El material automático pendiente de revisión no se muestra en el registro público durante la pausa.
               </Typography>
               <Typography>
                 Toda conclusión debe apoyarse en un documento público citado. Las valoraciones se actualizan mediante revisiones periódicas de fuentes oficiales e institucionales. Una valoración actualizada en una revisión periódica se publica como provisional y se marca como «pendiente de confirmación final» hasta que Blue Human la confirma. Una recomendación solo se muestra como cumplida cuando Blue Human lo ha confirmado.
