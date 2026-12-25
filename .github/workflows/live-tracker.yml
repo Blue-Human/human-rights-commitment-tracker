@@ -1,23 +1,42 @@
-name: HRCT Live Tracker
+name: HRCT Live Tracker (paused)
 
+# Automatic monitoring is paused pending relevance validation.
+# Manual dispatch only reaches the paused Edge Function; restore the schedule only after approval.
 on:
-  schedule:
-    - cron: "17 * * * *"
   workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: hrct-live-tracker
+  cancel-in-progress: false
+
 jobs:
   scan:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 180
     steps:
       - name: Run HRCT live tracker
         env:
           LIVE_TRACKER_SECRET: ${{ secrets.LIVE_TRACKER_SECRET }}
         run: |
-          curl --fail --show-error --silent --retry 3 --retry-delay 10 \
-            -X POST \
-            -H "x-hrct-tracker-secret: ${LIVE_TRACKER_SECRET}" \
-            https://gostbdmrzchccnydftgd.supabase.co/functions/v1/live-tracker
+          set -euo pipefail
+          for i in $(seq 1 360); do
+            # The function returns HTTP 200 on budget exhaustion with remaining > 0;
+            # 546 or transient network failures can be retried after the lease expires.
+            if ! out=$(curl --fail --show-error --silent --retry 2 --retry-all-errors --retry-delay 20 --max-time 140 \
+                -X POST \
+                -H "x-hrct-tracker-secret: ${LIVE_TRACKER_SECRET}" \
+                https://gostbdmrzchccnydftgd.supabase.co/functions/v1/live-tracker); then
+              echo "::error::HTTP call failed. Completed profile checkpoints remain durable."
+              exit 1
+            fi
+            echo "$out"
+            # Missing/invalid remaining must fail, not silently report a completed scan.
+            remaining=$(echo "$out" | jq -er 'if .ok == true and (.remaining | type == "number") and (.remaining >= 0) then .remaining else error("invalid tracker response") end')
+            if [ "$remaining" = "0" ]; then exit 0; fi
+            if [ "$(echo "$out" | jq -r '.busy // false')" = "true" ]; then sleep 30; else sleep 10; fi
+          done
+          echo "::error::Tracker reached its batch limit with work remaining; rerun to resume."
+          exit 1

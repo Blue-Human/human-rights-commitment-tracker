@@ -83,17 +83,46 @@ export type Match = { score: number; hits: number; size: number; specific: boole
 // Crude stemming so that "racismo"/"racista" or "delito"/"delitos" count as the same keyword.
 const stem = (t: string) => t.slice(0, 5);
 
+// A sweep compares every feed item and gazette entry with every profile, so the keywords of
+// each title and each profile query are worked out once and reused.
+const titleStems = new Map<string, Set<string>>();
+const parsedQueries = new Map<string, { stems: Set<string>; phrases: string[]; specific: boolean }>();
+const CACHE_LIMIT = 20000;
+
+function stemsOf(title: string) {
+  let v = titleStems.get(title);
+  if (!v) {
+    if (titleStems.size >= CACHE_LIMIT) titleStems.clear();
+    titleStems.set(title, v = new Set(tokens(title).map(stem)));
+  }
+  return v;
+}
+
+function parseQuery(query: string) {
+  let v = parsedQueries.get(query);
+  if (!v) {
+    const queryTokens = tokens(query);
+    const stems = new Set(queryTokens.map(stem));
+    v = {
+      stems,
+      phrases: [...query.matchAll(/"([^"]+)"/g)].map((m) => m[1].trim()).filter((x) => x.length >= 8).map(fold),
+      specific: stems.size === 1 && queryTokens[0].length >= 10,
+    };
+    if (parsedQueries.size >= CACHE_LIMIT) parsedQueries.clear();
+    parsedQueries.set(query, v);
+  }
+  return v;
+}
+
 export function match(title: string, query: string): Match {
-  const queryTokens = tokens(query);
-  const a = new Set(tokens(title).map(stem));
-  const b = new Set(queryTokens.map(stem));
+  const q = parseQuery(query);
+  const a = stemsOf(title);
   let hits = 0;
-  for (const x of b) if (a.has(x)) hits++;
+  for (const x of q.stems) if (a.has(x)) hits++;
   // A quoted phrase in the profile that appears verbatim in the title is a strong match on its own.
-  const foldedTitle = fold(title);
-  const phrase = [...query.matchAll(/"([^"]+)"/g)].some((m) => m[1].trim().length >= 8 && foldedTitle.includes(fold(m[1].trim())));
-  const score = phrase ? 0.95 : Math.min(0.98, 0.58 + (hits / Math.max(2, b.size)) * 0.4);
-  return { score, hits: phrase ? Math.max(2, hits) : hits, size: b.size, specific: b.size === 1 && queryTokens[0].length >= 10 };
+  const phrase = q.phrases.length > 0 && q.phrases.some((x) => fold(title).includes(x));
+  const score = phrase ? 0.95 : Math.min(0.98, 0.58 + (hits / Math.max(2, q.stems.size)) * 0.4);
+  return { score, hits: phrase ? Math.max(2, hits) : hits, size: q.stems.size, specific: q.specific };
 }
 
 // One shared generic keyword is not enough to tie a document to a recommendation. A profile
@@ -125,8 +154,8 @@ export function isoDate(raw: unknown): string | null {
   return Number.isNaN(d.getTime()) ? null : d.toISOString();
 }
 
-async function get(url: URL | string, accept: string): Promise<Response> {
-  return fetch(url, { headers: { Accept: accept, "User-Agent": USER_AGENT }, signal: AbortSignal.timeout(20000) });
+async function get(url: URL | string, accept: string, signal?: AbortSignal): Promise<Response> {
+  return fetch(url, { headers: { Accept: accept, "User-Agent": USER_AGENT }, signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(12000)]) : AbortSignal.timeout(12000) });
 }
 
 // Profiles hold plain keyword lists. GDELT treats those as "all of these words" and rejects
@@ -145,6 +174,7 @@ export async function gdelt(
   kind: "need_context" | "implementation_candidate",
   relation: "supports_need" | "supports_progress",
   days: number,
+  signal?: AbortSignal,
 ): Promise<ConnectorResult> {
   const q = gdeltQuery(query);
   if (!q) return { candidates: [], outcome: "ok" };
@@ -157,7 +187,7 @@ export async function gdelt(
   endpoint.searchParams.set("timespan", `${Math.min(30, Math.max(1, days))}d`);
   let r: Response;
   try {
-    r = await get(endpoint, "application/json");
+    r = await get(endpoint, "application/json", signal);
   } catch (e) {
     return { candidates: [], outcome: "error", detail: String(e).slice(0, 200) };
   }
@@ -225,12 +255,13 @@ export async function googleNews(
   kind: "need_context" | "implementation_candidate",
   relation: "supports_need" | "supports_progress",
   days: number,
+  signal?: AbortSignal,
 ): Promise<ConnectorResult> {
   const url = googleNewsUrl(query, days);
   if (!url) return { candidates: [], outcome: "ok" };
   let xml: string;
   try {
-    const r = await get(url, "application/rss+xml");
+    const r = await get(url, "application/rss+xml", signal);
     if (r.status === 429) return { candidates: [], outcome: "rate_limited" };
     if (!r.ok) return { candidates: [], outcome: "error", detail: `HTTP ${r.status}` };
     xml = await r.text();
@@ -296,9 +327,9 @@ export function parseFeed(xml: string): FeedItem[] {
   return items;
 }
 
-export async function fetchFeed(feed: Feed): Promise<{ items: FeedItem[]; outcome: ConnectorResult["outcome"]; detail?: string }> {
+export async function fetchFeed(feed: Feed, signal?: AbortSignal): Promise<{ items: FeedItem[]; outcome: ConnectorResult["outcome"]; detail?: string }> {
   try {
-    const r = await get(feed.url, "application/rss+xml, application/atom+xml, application/xml, text/xml, */*;q=0.1");
+    const r = await get(feed.url, "application/rss+xml, application/atom+xml, application/xml, text/xml, */*;q=0.1", signal);
     if (r.status === 429) return { items: [], outcome: "rate_limited" };
     if (!r.ok) return { items: [], outcome: "error", detail: `HTTP ${r.status}` };
     return { items: parseFeed(await r.text()), outcome: "ok" };
@@ -358,7 +389,7 @@ export function titleKey(title: string) {
 type BoeNorm = { identificador?: string; titulo?: string; fecha_publicacion?: string; url_html_consolidada?: string; url_eli?: string };
 
 const BOE_PUBLISHER = "Agencia Estatal Boletín Oficial del Estado";
-const BOE_CAVEAT = "Human review is required before treating this as implementation evidence.";
+const BOE_CAVEAT = "Debe revisarse antes de considerarla evidencia de cumplimiento.";
 
 // The BOE open-data API takes an Elasticsearch-style JSON query; a plain-text query returns HTTP 500.
 export function boeSearchQuery(text: string): string | null {
@@ -370,7 +401,7 @@ export function boeSearchQuery(text: string): string | null {
   });
 }
 
-export async function boeSearch(query: string): Promise<ConnectorResult> {
+export async function boeSearch(query: string, signal?: AbortSignal): Promise<ConnectorResult> {
   const q = boeSearchQuery(query);
   if (!q) return { candidates: [], outcome: "ok" };
   const u = new URL("https://www.boe.es/datosabiertos/api/legislacion-consolidada");
@@ -378,7 +409,7 @@ export async function boeSearch(query: string): Promise<ConnectorResult> {
   u.searchParams.set("limit", "25");
   let body: { data?: BoeNorm[] };
   try {
-    const r = await get(u, "application/json");
+    const r = await get(u, "application/json", signal);
     if (!r.ok) return { candidates: [], outcome: "error", detail: `HTTP ${r.status}` };
     body = await r.json();
   } catch (e) {
@@ -399,7 +430,7 @@ export async function boeSearch(query: string): Promise<ConnectorResult> {
       source_domain: "boe.es",
       source_type: "legislation",
       published_at: isoDate(n.fecha_publicacion),
-      summary: `Automatically discovered in BOE consolidated legislation search. ${BOE_CAVEAT}`,
+      summary: `Norma localizada en la legislación consolidada del BOE. ${BOE_CAVEAT}`,
       relevance_score: m.score,
       hits: m.hits,
       official: true,
@@ -412,10 +443,10 @@ export type BoeEntry = { id: string; title: string; url: string; date: string };
 
 // Every disposition published in the official gazette on a given day (YYYYMMDD).
 // Days without a gazette (Sundays) return 404, which is not an error.
-export async function boeDailySummary(day: string): Promise<{ entries: BoeEntry[]; outcome: ConnectorResult["outcome"]; detail?: string }> {
+export async function boeDailySummary(day: string, signal?: AbortSignal): Promise<{ entries: BoeEntry[]; outcome: ConnectorResult["outcome"]; detail?: string }> {
   let body: unknown;
   try {
-    const r = await get(`https://www.boe.es/datosabiertos/api/boe/sumario/${day}`, "application/json");
+    const r = await get(`https://www.boe.es/datosabiertos/api/boe/sumario/${day}`, "application/json", signal);
     if (r.status === 404) return { entries: [], outcome: "ok" };
     if (!r.ok) return { entries: [], outcome: "error", detail: `HTTP ${r.status}` };
     body = await r.json();
@@ -451,7 +482,7 @@ export function matchBoeEntry(entry: BoeEntry, query: string): Candidate | null 
     source_domain: "boe.es",
     source_type: "official_gazette",
     published_at: entry.date,
-    summary: `Published in the Boletín Oficial del Estado and automatically matched to this recommendation. ${BOE_CAVEAT}`,
+    summary: `Norma publicada en el Boletín Oficial del Estado y relacionada con esta recomendación. ${BOE_CAVEAT}`,
     relevance_score: m.score,
     hits: m.hits,
     official: true,

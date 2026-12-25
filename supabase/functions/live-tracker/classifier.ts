@@ -24,7 +24,7 @@ Categories:
 Rules:
 - When unsure, choose noise. A false positive on a public human-rights record is worse than a missed item.
 - relevance is 0 to 1: how directly the title concerns this specific recommendation, not the general topic.
-- note is one short neutral sentence in English explaining the choice. Do not add facts that are not in the title or excerpt.
+- note is one short neutral sentence in Spanish (Spain) explaining the choice; it is shown to Spanish readers. Do not add facts that are not in the title or excerpt.
 - Return exactly one result per candidate, using the candidate's index.`;
 
 const SCHEMA = {
@@ -57,6 +57,7 @@ export async function classify(
   config: ClassifierConfig,
   recommendation: { public_id: string; title: string; original_text: string },
   candidates: Candidate[],
+  signal?: AbortSignal,
 ): Promise<Triage> {
   if (!candidates.length) return { verdicts: null };
   const list = candidates
@@ -66,7 +67,7 @@ export async function classify(
     const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${config.model}:generateContent`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-goog-api-key": config.apiKey },
-      signal: AbortSignal.timeout(45000),
+      signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(25000)]) : AbortSignal.timeout(25000),
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: SYSTEM }] },
         contents: [{
