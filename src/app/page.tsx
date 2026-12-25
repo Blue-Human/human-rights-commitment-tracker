@@ -80,11 +80,11 @@ export default async function Home() {
                 <Typography variant="overline" color="text.secondary">Seguimiento de la actualidad</Typography>
                 <Typography variant="h2" color="primary.main" sx={{ fontSize: { xs: "1.8rem", md: "2.25rem" }, mt: .5 }}>Últimas novedades</Typography>
                 <Typography color="text.secondary" sx={{ maxWidth: 820, mt: 1.25, lineHeight: 1.7 }}>
-                  Se consultan periódicamente fuentes públicas para cada recomendación. Lo que aparece a continuación es contexto de seguimiento o material pendiente de revisión. No son conclusiones de Blue Human y no modifican ninguna valoración.
+                  El seguimiento automático de fuentes públicas está temporalmente en pausa. Aquí se muestran únicamente novedades revisadas por Blue Human. Son material de contexto y no modifican ninguna valoración.
                 </Typography>
               </Box>
               <Typography variant="caption" color="text.secondary" sx={{ flexShrink: 0 }}>
-                {lastScan ? `Última consulta de fuentes: ${lastScan}` : `${commitments.length} recomendaciones en seguimiento`}
+                {lastScan ? `Última consulta automática antes de la pausa: ${lastScan}` : "Seguimiento automático en pausa"}
               </Typography>
             </Stack>
             <Box sx={{ display: "grid", gridTemplateColumns: { xs: "minmax(0,1fr)", sm: "repeat(2,minmax(0,1fr))", md: "repeat(3,minmax(0,1fr))" }, gap: { xs: 1.5, md: 2.5 } }}>
